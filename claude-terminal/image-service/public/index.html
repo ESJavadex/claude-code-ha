@@ -1212,8 +1212,10 @@
             setStatus(`📋 ${filePath} (tap to copy)`, 'success', true);
             status.style.cursor = 'pointer';
             status.style.userSelect = 'text';
-            status.onclick = async () => {
-                if (await copyToClipboard(filePath)) {
+            const copyPath = async () => {
+                const copied = await copyToClipboard(filePath);
+                if (status.onclick !== copyPath) return;
+                if (copied) {
                     setStatus('✓ Copied', 'success', true);
                     statusTimer = setTimeout(() => showCopyablePath(filePath), 2000);
                 } else {
@@ -1222,6 +1224,7 @@
                     status.style.userSelect = 'text';
                 }
             };
+            status.onclick = copyPath;
         }
 
         // Files on the clipboard. A copied image, or files copied in Finder or
@@ -1354,7 +1357,8 @@
             const iframe = document.getElementById('terminal-frame');
             try {
                 const term = iframe.contentWindow.term;
-                if (term && typeof term.paste === 'function') {
+                const disconnected = window.ClaudeTerminalReconnect?.isStuck(iframe.contentDocument);
+                if (term && typeof term.paste === 'function' && !disconnected) {
                     term.paste(filePath + ' ');
                     term.focus();
                     // The prompt shows the full path, so the name is enough

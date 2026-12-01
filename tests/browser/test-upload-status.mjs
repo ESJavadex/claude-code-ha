@@ -9,13 +9,15 @@ import { chromium, webkit } from 'playwright';
 
 const publicDir = new URL('../../claude-terminal/image-service/public/', import.meta.url);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript' };
-// ?paste=0 gives a terminal without term.paste, so the path can't be inserted
-const terminal = (canPaste) => `<!doctype html><script>
+// A terminal without term.paste cannot insert the path.
+const terminal = (state) => `<!doctype html>
+${state === 'disconnected' ? '<div class="xterm"><div>Press ⏎ to Reconnect</div></div>' : ''}
+<script>
 window.pasted = [];
-window.term = { focus() {}, ${canPaste ? 'paste(text) { pasted.push(text); },' : ''}
+window.term = { focus() {}, ${state === 'missing-paste' ? '' : 'paste(text) { pasted.push(text); },'}
     textarea: null, parser: { registerOscHandler() {} }, attachCustomKeyEventHandler() {} };
 </script>`;
-let canPaste = true;
+let terminalState = 'connected';
 
 const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -26,12 +28,17 @@ const server = http.createServer(async (req, res) => {
     } else if (url.pathname === '/config') {
         res.setHeader('Content-Type', 'application/json');
         res.end('{"ttydPort":7681,"uploadDir":"/data/uploads"}');
-    } else if (url.pathname.startsWith('/terminal')) {
-        res.setHeader('Content-Type', 'text/html');
-        res.end(terminal(canPaste));
+    } else if (url.pathname === '/terminal/') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(terminal(terminalState));
     } else {
         const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
         try {
+            // The test server only serves flat fixture names from publicDir.
+            if (!/^[a-z0-9-]+\.(?:html|m?js)$/.test(file)) {
+                res.writeHead(404).end('{}');
+                return;
+            }
             const body = await readFile(new URL(file, publicDir));
             res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
             res.end(body);
@@ -64,7 +71,7 @@ try {
         const name = engine.name();
         try {
             // Inserted: a short note with the file name, which fades
-            canPaste = true;
+            terminalState = 'connected';
             let page = await openPanel(browser);
             await upload(page);
             await page.waitForFunction(() => document.getElementById('status').textContent.includes('Inserted'));
@@ -79,7 +86,7 @@ try {
             await page.close();
 
             // Not inserted: the full path stays and a tap copies it
-            canPaste = false;
+            terminalState = 'missing-paste';
             page = await openPanel(browser);
             await upload(page);
             await page.waitForFunction(() => document.getElementById('status').textContent.includes('tap to copy'));
@@ -97,6 +104,33 @@ try {
                 `${name}: a later message drops the old tap-to-copy handler`);
             await page.clock.runFor(5100);
             assert.equal(await statusText(page), '', `${name}: the later message fades as usual`);
+            await upload(page);
+            await page.waitForFunction(() => document.getElementById('status').textContent.includes('tap to copy'));
+            await page.evaluate(() => {
+                Object.defineProperty(navigator, 'clipboard', {
+                    configurable: true,
+                    value: { writeText: () => new Promise(resolve => { window.finishCopy = resolve; }) },
+                });
+                document.getElementById('status').click();
+                setStatus('Newer notice', 'success');
+                window.finishCopy();
+            });
+            assert.equal(await statusText(page), 'Newer notice',
+                `${name}: a late clipboard result must not replace a newer notice`);
+            await page.clock.runFor(2100);
+            assert.equal(await statusText(page), 'Newer notice',
+                `${name}: a late clipboard result must not restore a stale path`);
+            await page.close();
+
+            // ttyd keeps its xterm instance after a connection loss, but its
+            // paste method cannot deliver input until the terminal reconnects.
+            terminalState = 'disconnected';
+            page = await openPanel(browser);
+            await upload(page);
+            await page.waitForFunction(() => document.getElementById('status').textContent.includes('tap to copy'));
+            const disconnectedFrame = page.frames().find(f => f.url().includes('/terminal'));
+            assert.deepEqual(await disconnectedFrame.evaluate(() => window.pasted), [],
+                `${name}: a disconnected ttyd must not report a path as inserted`);
             await page.close();
             console.log(`PASS ${name}: upload note fades, copyable path only when not inserted, no stale tap handler`);
         } finally {
