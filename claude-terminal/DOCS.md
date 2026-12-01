@@ -494,6 +494,13 @@ others too. That is what lets you start something on one device and carry on
 from another. It also means two devices can't show different windows at the
 same time.
 
+**The session picker** lists the other windows under its menu (a Claude by
+its conversation's name once it has one) and offers `w) Switch to another
+window`. It asks before starting Claude when less than about 1 GB of memory
+is free. Its **Update Claude Code** option warns when Claude is running in
+another window (that Claude keeps the old version until restarted) and runs
+one update at a time.
+
 **tmux keys**, for a keyboard (the phone key bar has no `Ctrl-b`):
 
 | Keys | What it does |
@@ -502,7 +509,7 @@ same time.
 | `Ctrl-b 1` … `9` | Go to that window |
 | `Ctrl-b n` / `Ctrl-b p` | Next / previous window |
 | `Ctrl-b w` | List all windows with what each is running; pick one with the arrows and Enter |
-| `Ctrl-b ,` | Rename the window (shown in the status bar) |
+| `Ctrl-b ,` | Rename the window (shown in the status bar and the picker) |
 | `Ctrl-b &` | Close the window, after asking |
 
 - The status bar at the bottom lists the windows: `*` marks the current one
