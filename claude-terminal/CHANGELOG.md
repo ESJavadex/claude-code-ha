@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.13
+
+### ✨ New Feature - Terminal Text Size
+- **An Aa button in the panel's header** opens A− / size / A+ for the terminal's text size, from 8 to 32 px; tapping the size goes back to 13. Until now it was fixed at ttyd's default, 13 px, small on a 4K screen and for some on phones too (#101), and browser zoom also enlarges the rest of Home Assistant
+- The size is kept per browser (localStorage), so a phone, a 1080p and a 4K screen each keep their own, and applies at once: the panel sets xterm's `fontSize` and refits the terminal. ttyd's `--client-option fontSize` is not used, since it would give every screen the same size
+- One button rather than two, so the header still fits on a phone. A second after the last change the popup closes and the terminal gets the focus back, so a row of taps doesn't keep opening a phone's keyboard
+
 ## 2.5.12
 
 ### 🐛 Bug Fix - No "Reload Site?" Prompt

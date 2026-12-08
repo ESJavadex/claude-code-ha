@@ -173,6 +173,12 @@ path typed at the prompt, ready for your question, and nothing is saved to
 Photos. On a Mac, **Ctrl+Shift+Cmd+4** puts a screenshot on the clipboard;
 paste it with Cmd+V or 📥.
 
+### Terminal Text Size
+
+The **Aa** button in the panel's header opens **A−** / size / **A+**, which make the terminal text smaller or larger, from 8 to 32 px; tap the size to go back to the default, 13 (ttyd's own size). The size is kept in the browser, so a phone, a 1080p and a 4K screen each keep their own, and it applies at once with no restart. Unlike browser zoom, it only changes the terminal, not the rest of Home Assistant. A second after the last change the popup closes and the terminal gets the focus back; it also closes on a tap elsewhere or Escape.
+
+All browsers share one tmux session, and tmux sizes its window to the browser used most recently, so after typing on a phone, a desktop browser that is still open shows the phone's width until you type there.
+
 ### Scrolling on a Phone or Touch Screen
 
 Swipe up and down over the terminal. A mouse wheel has always worked, but touch
