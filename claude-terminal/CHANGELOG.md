@@ -1,11 +1,31 @@
 # Changelog
 
-## 2.5.13
+## 2.5.14
 
 ### ✨ New Feature - Terminal Text Size
 - **An Aa button in the panel's header** opens A− / size / A+ for the terminal's text size, from 8 to 32 px; tapping the size goes back to 13. Until now it was fixed at ttyd's default, 13 px, small on a 4K screen and for some on phones too (#101), and browser zoom also enlarges the rest of Home Assistant
 - The size is kept per browser (localStorage), so a phone, a 1080p and a 4K screen each keep their own, and applies at once: the panel sets xterm's `fontSize` and refits the terminal. ttyd's `--client-option fontSize` is not used, since it would give every screen the same size
 - One button rather than two, so the header still fits on a phone. A second after the last change the popup closes and the terminal gets the focus back, so a row of taps doesn't keep opening a phone's keyboard
+
+## 2.5.13
+
+### ✨ New Feature - Window Bar for More Than One Claude
+- **Tabs for the terminal's windows in the panel header**: the session picker can now list and switch windows (below), but nothing in the panel showed they existed, and a phone has no `Ctrl-b` keys
+  - Each tab shows the window's number and what it runs: a Claude by its conversation's name, otherwise `claude`, `picker` or `bash`, or a name given with `Ctrl-b ,`. Long names are shortened on the tab and shown in full in the tooltip and the phone list
+  - A green dot marks another window that is busy: a Claude that is working (its footer shows "esc to interrupt") or still running a command in the background ("1 shell"), or a shell running a command
+  - **+** opens a window that starts like the first one (Claude, or the session picker with **Start Claude automatically** off). With less than about 1 GB of memory free, it asks first
+  - **✕** closes a window after asking, naming it. Closing a busy window gets a warning in an amber frame, with Cancel selected so Enter doesn't close it by habit. It shows on the current tab, on hover with a mouse, and on each row of the phone list. The last window can't be closed this way, even when two devices close windows at the same moment: closes run one at a time, each checking the windows afresh
+  - On a phone, or when the tabs don't fit, one button (`🪟 2/3 ▾`) opens a list of the windows with their memory use, **+ New window** and the free memory
+  - Every device shows the same windows, as before: switching on one switches all, and a new device opens where you were. Windows opened or switched with the tmux keys show up within a few seconds
+- The header's title now shortens with "…" to make room for the tabs
+- On phones the header's buttons sit closer together and are a little narrower, and the empty status area no longer takes room, so the windows button, Copy link (always shown while remote control's link is on screen) and one more button still fit from 360px up
+
+### 🛠️ Improvement - Session Picker Helps With More Than One Claude
+- **The picker lists the other windows and can switch to one**: a second Claude (or a shell) could already run in another tmux window, useful while the first is busy running a long command, but only the `Ctrl-b` keys reached it, which a phone doesn't have. Under its menu the picker now shows "Other windows: 2 claude, 3 bash" and offers `w) Switch to another window`
+  - A Claude is shown by its conversation's name once it has one (the topic Claude sets as the terminal title, usually the name `/resume` lists). tmux calls every window started by the add-on "bash", so the picker looks at what actually runs in each window
+- **Memory check**: each Claude uses roughly 450–500 MB, and the add-on has no memory limit of its own, so on a small Pi or HA Green several could run the host out of memory. With less than about 1 GB free, the picker asks before starting Claude
+- **Update Claude Code** warns when Claude is running in another window (it keeps the old version until restarted, and could fail if it loads a file the update changes) and runs one update at a time, since two npm installs into one folder can break it
+- **Docs**: the "Running More Than One Claude" section now covers the window bar and the picker's window list, memory check and update warning
 
 ## 2.5.12
 
