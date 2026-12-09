@@ -11,6 +11,7 @@
   - On a phone, or when the tabs don't fit, one button (`🪟 2/3 ▾`) opens a list of the windows with their memory use, **+ New window** and the free memory
   - Every device shows the same windows, as before: switching on one switches all, and a new device opens where you were. Windows opened or switched with the tmux keys show up within a few seconds
 - The header's title now shortens with "…" to make room for the tabs
+- On phones the header's buttons sit closer together and are a little narrower, and the empty status area no longer takes room, so the windows button, Copy link (always shown while remote control's link is on screen) and one more button still fit from 360px up
 
 ### 🛠️ Improvement - Session Picker Helps With More Than One Claude
 - **The picker lists the other windows and can switch to one**: a second Claude (or a shell) could already run in another tmux window, useful while the first is busy running a long command, but only the `Ctrl-b` keys reached it, which a phone doesn't have. Under its menu the picker now shows "Other windows: 2 claude, 3 bash" and offers `w) Switch to another window`

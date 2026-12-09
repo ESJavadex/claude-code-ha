@@ -109,6 +109,11 @@
             transition: all 0.2s ease;
         }
 
+        /* Empty most of the time: don't let its padding take header room */
+        #status:empty {
+            display: none;
+        }
+
         #status.success {
             color: #4ec9b0;
         }
@@ -459,6 +464,9 @@
         }
 
         #header-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
             flex-shrink: 0;
         }
 
@@ -738,6 +746,31 @@
 
             .header-btn .btn-label {
                 display: none;
+            }
+
+            /* Tighter on phones: the windows button and Copy link (always
+               shown while remote control's link is on screen) leave no room
+               at full spacing for another header button. With #status hidden
+               while empty, this fits the row, with one more button, from
+               360px up */
+            #header {
+                padding: 8px;
+            }
+
+            #header-left {
+                margin-right: 6px;
+            }
+
+            #header-actions {
+                gap: 6px;
+            }
+
+            .header-btn {
+                width: 34px;
+            }
+
+            #window-menu-btn {
+                padding: 0 6px;
             }
 
             .modal-buttons {
@@ -1167,7 +1200,7 @@
                 <div id="window-bar" role="toolbar" aria-label="Terminal windows"></div>
                 <button id="window-menu-btn" class="header-btn" title="Terminal windows" aria-haspopup="dialog"></button>
             </div>
-            <div id="header-actions" style="display: flex; align-items: center; gap: 12px;">
+            <div id="header-actions">
                 <span id="status"></span>
                 <button id="files-btn" class="header-btn" title="Browse /config, recent changes and check the HA configuration">
                     <span>🗂️</span>
