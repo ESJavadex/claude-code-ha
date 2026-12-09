@@ -9,7 +9,8 @@
  * Windows are named by their tmux id (@3), never their number: numbers move
  * when a window closes (renumber-windows), and closing the wrong one would
  * end someone's work. The last window is never closed from here, since that
- * would end the session.
+ * would end the session. Closes run one at a time and each checks the
+ * windows afresh, so two devices closing at once can't both pass that check.
  *
  * tmux always runs through execFile with an argument array. State-changing
  * requests need the X-Window-Request header, which a cross-site form can't
@@ -264,14 +265,36 @@ export function register(app, {
         await respond(res);
     }));
 
+    // Close requests run one at a time. Every device shows this session, so
+    // two can close windows at the same moment: checked side by side, both
+    // would see two windows and together close the last one
+    let closing = Promise.resolve();
+    function oneAtATime(fn) {
+        const run = closing.then(fn);
+        closing = run.catch(() => {});
+        return run;
+    }
+
+    // Just the ids, read fresh: list() also reads memory and every screen
+    async function windowIds() {
+        const res = await tmux(['list-windows', '-t', `=${SESSION}`, '-F', '#{window_id}']);
+        if (!res.ok) return null;
+        return res.stdout.split('\n').filter(Boolean).map((line) => line.split('\t')[0]);
+    }
+
     app.post('/api/windows/:id/close', guarded(async (req, res) => {
-        const state = await known(req, res);
-        if (!state) return;
-        if (state.windows.length < 2) {
-            return res.status(409).json({ error: 'The last window stays open: closing it would end the session' });
-        }
-        const result = await tmux(['kill-window', '-t', req.params.id]);
-        if (!result.ok) return res.status(500).json({ error: result.stderr || 'Could not close the window' });
+        const id = req.params.id;
+        if (!WINDOW_ID.test(id)) return res.status(400).json({ error: 'Not a window id' });
+        const refused = await oneAtATime(async () => {
+            const ids = await windowIds();
+            if (!ids) return [503, 'The terminal session is not running'];
+            if (!ids.includes(id)) return [404, 'That window has already closed'];
+            if (ids.length < 2) return [409, 'The last window stays open: closing it would end the session'];
+            const result = await tmux(['kill-window', '-t', id]);
+            if (!result.ok) return [500, result.stderr || 'Could not close the window'];
+            return null;
+        });
+        if (refused) return res.status(refused[0]).json({ error: refused[1] });
         await respond(res);
     }));
 }

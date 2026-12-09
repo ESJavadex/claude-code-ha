@@ -61,11 +61,13 @@ function fakeApp() {
 }
 
 // tmux stand-in: the windows, and what each Claude's screen shows; records
-// every command
-function fakeTmux(windows, screens = {}) {
+// every command. delayMs makes every command take that long, so requests
+// sent together overlap
+function fakeTmux(windows, screens = {}, { delayMs = 0 } = {}) {
     const calls = [];
     const tmux = async (args) => {
         calls.push(args);
+        if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
         if (args[0] === 'capture-pane') return { ok: true, stdout: screens[args[3]] || '' };
         if (args[0] === 'list-windows') {
             return { ok: true, stdout: windows.map((w) => w.join('\t')).join('\n') + '\n' };
@@ -227,6 +229,34 @@ await test('the last window is never closed', async () => {
     register(app, { tmux: fake.tmux, procDir: proc });
     assert.equal((await call('POST', '/api/windows/@1/close', H)).statusCode, 409);
     assert.ok(!fake.calls.some((a) => a[0] === 'kill-window'));
+});
+
+await test('overlapping closes from two devices leave the last window open', async () => {
+    const { app, call } = fakeApp();
+    const windows = threeWindows().slice(0, 2);
+    const fake = fakeTmux(windows, {}, { delayMs: 5 });
+    register(app, { tmux: fake.tmux, procDir: proc });
+    const results = await Promise.all([
+        call('POST', '/api/windows/@1/close', H),
+        call('POST', '/api/windows/@4/close', H)
+    ]);
+    assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409]);
+    assert.equal(fake.calls.filter((a) => a[0] === 'kill-window').length, 1);
+    assert.equal(windows.length, 1);
+});
+
+await test('the same window closed twice at once is closed once', async () => {
+    const { app, call } = fakeApp();
+    const windows = threeWindows();
+    const fake = fakeTmux(windows, {}, { delayMs: 5 });
+    register(app, { tmux: fake.tmux, procDir: proc });
+    const results = await Promise.all([
+        call('POST', '/api/windows/@7/close', H),
+        call('POST', '/api/windows/@7/close', H)
+    ]);
+    assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 404]);
+    assert.equal(fake.calls.filter((a) => a[0] === 'kill-window').length, 1);
+    assert.deepEqual(windows.map((w) => w[0]), ['@1', '@4', '@9']);
 });
 
 await test('no session: 503, not a crash', async () => {
