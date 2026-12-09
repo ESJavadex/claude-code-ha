@@ -438,6 +438,57 @@
             background: #1a7f37;
         }
 
+        /* Aa: one header button, so the row still fits on a phone; its
+           popover holds A− / size / A+ */
+        #font-size-wrap {
+            position: relative;
+        }
+
+        #font-btn > span:first-child {
+            font-family: Georgia, 'Times New Roman', serif;
+        }
+
+        #font-popover {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            z-index: 1000;
+            display: flex;
+            gap: 4px;
+            padding: 6px;
+            background: #2d2d2d;
+            border: 1px solid #3d3d3d;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        #font-popover[hidden] {
+            display: none;
+        }
+
+        .font-step {
+            min-width: 40px;
+            height: 34px;
+            padding: 0 8px;
+            border: none;
+            border-radius: 4px;
+            background: #007acc;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .font-step:disabled {
+            background: #555;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        #font-size-value {
+            background: #3d3d3d;
+            font-variant-numeric: tabular-nums;
+        }
+
         /* Window bar (windows-api.mjs): the tmux windows of the one session.
            Tabs on wide screens; on phones one button opens a list. */
         /* The tabs and the title give way to the buttons on the right: the
@@ -746,6 +797,13 @@
 
             .header-btn .btn-label {
                 display: none;
+            }
+
+            /* Aa sits at the left of the right-aligned buttons here, so the
+               popover opens to the right to stay on screen */
+            #font-popover {
+                left: 0;
+                right: auto;
             }
 
             /* Tighter on phones: the windows button and Copy link (always
@@ -1202,6 +1260,16 @@
             </div>
             <div id="header-actions">
                 <span id="status"></span>
+                <div id="font-size-wrap">
+                    <button id="font-btn" class="header-btn" title="Terminal text size" aria-haspopup="true" aria-expanded="false">
+                        <span>Aa</span>
+                    </button>
+                    <div id="font-popover" role="group" aria-label="Terminal text size" hidden>
+                        <button id="font-smaller-btn" class="font-step" title="Smaller">A−</button>
+                        <button id="font-size-value" class="font-step" title="Back to the default size">13</button>
+                        <button id="font-larger-btn" class="font-step" title="Larger">A+</button>
+                    </div>
+                </div>
                 <button id="files-btn" class="header-btn" title="Browse /config, recent changes and check the HA configuration">
                     <span>🗂️</span>
                     <span class="btn-label">Files</span>
@@ -1379,6 +1447,7 @@
     <script src="terminal-clipboard.js"></script>
     <script src="key-bar.js"></script>
     <script src="terminal-reconnect.js"></script>
+    <script src="terminal-font-size.js"></script>
     <script type="module" src="voice-input.mjs"></script>
     <script>
         let ttydPort = 7681;
@@ -1426,6 +1495,74 @@
             if (window.ClaudeTerminalReconnect) {
                 ClaudeTerminalReconnect.install(iframe);
             }
+            installFontSizeButtons(iframe);
+        }
+
+        // Aa opens A− / size / A+, which set the terminal's text size in this
+        // browser only, kept in localStorage, so a phone, a 1080p and a 4K
+        // screen each keep their own size. Tapping the size goes back to 13.
+        function installFontSizeButtons(iframe) {
+            const wrap = document.getElementById('font-size-wrap');
+            const button = document.getElementById('font-btn');
+            const popover = document.getElementById('font-popover');
+            const smaller = document.getElementById('font-smaller-btn');
+            const value = document.getElementById('font-size-value');
+            const larger = document.getElementById('font-larger-btn');
+            if (!window.ClaudeTerminalFontSize) {
+                wrap.style.display = 'none';
+                return;
+            }
+            const fs = ClaudeTerminalFontSize;
+            const control = fs.install(iframe, {
+                onChange(size) {
+                    value.textContent = size;
+                    button.title = `Terminal text size (${size} px)`;
+                    smaller.disabled = size <= fs.MIN_SIZE;
+                    larger.disabled = size >= fs.MAX_SIZE;
+                }
+            });
+
+            let idle = null;
+            function close(refocus) {
+                clearTimeout(idle);
+                if (popover.hidden) return;
+                popover.hidden = true;
+                button.setAttribute('aria-expanded', 'false');
+                if (refocus) {
+                    const term = terminalTerm();
+                    if (term) term.focus();
+                }
+            }
+            // A second after the last change the popover closes and the
+            // terminal gets the focus back, so a row of taps doesn't keep
+            // opening a phone's keyboard
+            function change(fn) {
+                fn();
+                clearTimeout(idle);
+                idle = setTimeout(() => close(true), 1000);
+            }
+
+            button.addEventListener('click', () => {
+                if (popover.hidden) {
+                    popover.hidden = false;
+                    button.setAttribute('aria-expanded', 'true');
+                } else {
+                    close(true);
+                }
+            });
+            smaller.addEventListener('click', () => change(() => control.step(-1)));
+            larger.addEventListener('click', () => change(() => control.step(1)));
+            value.addEventListener('click', () => change(() => control.reset()));
+            // Close on a tap elsewhere in the panel, on Escape, and when the
+            // terminal takes the focus (taps in the frame never reach this
+            // document, but the panel's window loses the focus)
+            document.addEventListener('pointerdown', e => {
+                if (!wrap.contains(e.target)) close(false);
+            });
+            document.addEventListener('keydown', e => {
+                if (e.key === 'Escape') close(true);
+            });
+            window.addEventListener('blur', () => close(false));
         }
 
         // Async Clipboard API path (needs HTTPS or localhost; prompts for permission once).
