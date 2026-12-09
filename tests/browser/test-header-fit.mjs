@@ -34,21 +34,24 @@ try {
                     header.classList.add('has-windows', 'windows-compact');
                     document.getElementById('window-menu-btn').textContent = '🪟 2/3 ▾';
                     document.getElementById('link-btn').style.display = '';
-                    // One more icon button, as a later feature might add
-                    const extra = document.createElement('button');
-                    extra.className = 'header-btn';
-                    extra.innerHTML = '<span>Aa</span>';
-                    document.getElementById('status').after(extra);
+                    // One more icon button: #102's Aa once that is in,
+                    // otherwise a stand-in for it
+                    if (!document.getElementById('font-btn')) {
+                        const extra = document.createElement('button');
+                        extra.className = 'header-btn';
+                        extra.innerHTML = '<span>Aa</span>';
+                        document.getElementById('status').after(extra);
+                    }
                     // #status too: while empty it must not take room (or sit under a button)
                     const boxes = [...header.querySelectorAll('button, #status')]
-                        .filter(b => b.offsetParent)
+                        .filter(b => b.offsetParent && !b.closest('#font-popover'))
                         .map(b => b.getBoundingClientRect())
                         .sort((a, b) => a.left - b.left);
                     let overlap = 0;
                     for (let i = 1; i < boxes.length; i++) {
                         overlap = Math.max(overlap, boxes[i - 1].right - boxes[i].left);
                     }
-                    const count = [...header.querySelectorAll('button')].filter(b => b.offsetParent).length;
+                    const count = [...header.querySelectorAll('button')].filter(b => b.offsetParent && !b.closest('#font-popover')).length;
                     return { count, overlap, left: boxes[0].left, right: boxes.at(-1).right };
                 });
                 const name = `${engine.name()} ${width}px`;
