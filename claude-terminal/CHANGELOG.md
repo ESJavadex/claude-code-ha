@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.15
+
+### 🐛 Bug Fix - Login Notification With Newer Claude Code
+- **The Home Assistant notification with the login link was no longer posted.** Newer Claude Code (2.1.341 at the latest) prints a short link, `https://claude.ai/oauth/authorize?<code>`, in place of the long one with `redirect_uri`, `code_challenge` and `state`. Since 2.5.8 the watcher only posted a link with all three, so it skipped the new one. The link still worked in the terminal, but the notification is the way to open it from the Companion app, where the terminal's link can't be tapped
+- The watcher now also accepts the short form: one code of at least 32 characters after `authorize?`, rebuilt when it wraps onto a second row. A link cut off after its first row, or ending in `…`, is still not posted. The long form is still accepted for older Claude Code
+- Checked against Claude Code 2.1.341 on Alpine, at phone width, for both `claude auth login` and `/login` inside Claude; new cases in `tests/test-login-url-watcher.sh`
+
 ## 2.5.14
 
 ### ✨ New Feature - Terminal Text Size

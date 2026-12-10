@@ -22,6 +22,11 @@ SUPERVISOR_URL="${LOGIN_WATCHER_SUPERVISOR_URL:-http://supervisor}"
 # round it, so join following rows that contain only a URL fragment.
 # Only a complete OAuth authorize link counts:
 # Remote Control session links and doc links are also claude.ai URLs.
+# Two forms are accepted: the long link older Claude Code prints (with
+# redirect_uri, code_challenge and state), and the short one newer versions
+# print (from 2.1.341 at the latest): authorize?<one opaque code>, about 45
+# characters. The short code must be at least 32 characters, so a link
+# cut off after its first row is still not posted.
 extract_url() {
     tmux capture-pane -p -J -t claude -S -500 2>/dev/null | awk '
         function strip_border(line) {
@@ -48,6 +53,10 @@ extract_url() {
         END {
             if (!truncated && url !~ /(\.\.\.|%[0-9A-Fa-f]?|[?&=])$/) {
                 query = substr(url, index(url, "?") + 1)
+                if (query ~ /^[A-Za-z0-9_-]+$/) {
+                    if (length(query) >= 32) print url
+                    exit
+                }
                 count = split(query, params, "&")
                 for (i = 1; i <= count; i++) {
                     if (params[i] ~ /^redirect_uri=.+/) redirect = 1

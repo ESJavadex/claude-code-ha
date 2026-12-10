@@ -70,6 +70,31 @@ for suffix in '&state=' '...' '…' '%2'; do
     [ -z "$(extract_url)" ] || fail "truncated URL should suppress the notification"
 done
 
+# Newer Claude Code (2.1.341) prints a short link: authorize?<one opaque code>
+short='https://claude.ai/oauth/authorize?z-EXAMPLEcode0123456789abcdefghijklmnopqrstuv'
+cat > "$pane" << PANE
+Opening browser to sign in…
+If the browser didn't open, visit:
+$short
+Paste code here if prompted >
+PANE
+[ "$(extract_url)" = "$short" ] || fail "short login link not found: $(extract_url)"
+
+# The short link hard-wrapped inside a border on a narrow screen
+cat > "$pane" << PANE
+ │ ${short:0:40} │
+ │ ${short:40}       │
+
+ Paste code here if prompted >
+PANE
+[ "$(extract_url)" = "$short" ] || fail "wrapped short link rebuilt wrong: $(extract_url)"
+
+# Only its first row, cut off, or a code too short to be a whole one
+for partial in "${short:0:50}" "${short}…" "${short}..." 'https://claude.ai/oauth/authorize?z-EXAMPLEc'; do
+    printf '%s\n\nPaste code here if prompted >\n' "$partial" > "$pane"
+    [ -z "$(extract_url)" ] || fail "partial short link should not be posted: $partial"
+done
+
 printf 'nothing to see here\n' > "$pane"
 [ -z "$(extract_url)" ] || fail "no URL should give empty output"
 
