@@ -22,11 +22,14 @@ SUPERVISOR_URL="${LOGIN_WATCHER_SUPERVISOR_URL:-http://supervisor}"
 # round it, so join following rows that contain only a URL fragment.
 # Only a complete OAuth authorize link counts:
 # Remote Control session links and doc links are also claude.ai URLs.
-# Two forms are accepted: the long link older Claude Code prints (with
-# redirect_uri, code_challenge and state), and the short one newer versions
-# print (from 2.1.341 at the latest): authorize?<one opaque code>, about 45
-# characters. The short code must be at least 32 characters, so a link
-# cut off after its first row is still not posted.
+# Two forms are accepted: the long link (with redirect_uri, code_challenge
+# and state), and the short one Claude Code prints from 2.1.334:
+# authorize?<code>[&name=value...]. The code packs a one- or two-character
+# client and scope prefix and the 43-character PKCE challenge, so it is at
+# least 44 characters; a shorter one was cut off. Leftover parameters such
+# as login_hint can follow it. The long form is still printed when the link
+# carries orgUUID or prompt. Short-form analysis from
+# owine/claude-terminal-home-assistant#614.
 extract_url() {
     tmux capture-pane -p -J -t claude -S -500 2>/dev/null | awk '
         function strip_border(line) {
@@ -53,11 +56,14 @@ extract_url() {
         END {
             if (!truncated && url !~ /(\.\.\.|%[0-9A-Fa-f]?|[?&=])$/) {
                 query = substr(url, index(url, "?") + 1)
-                if (query ~ /^[A-Za-z0-9_-]+$/) {
-                    if (length(query) >= 32) print url
+                count = split(query, params, "&")
+                if (params[1] ~ /^[A-Za-z0-9_-]+$/) {
+                    if (length(params[1]) < 44) exit
+                    for (i = 2; i <= count; i++)
+                        if (params[i] !~ /^[A-Za-z0-9_.~-]+=.+/) exit
+                    print url
                     exit
                 }
-                count = split(query, params, "&")
                 for (i = 1; i <= count; i++) {
                     if (params[i] ~ /^redirect_uri=.+/) redirect = 1
                     if (params[i] ~ /^code_challenge=.+/) challenge = 1

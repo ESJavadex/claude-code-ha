@@ -70,7 +70,7 @@ for suffix in '&state=' '...' '…' '%2'; do
     [ -z "$(extract_url)" ] || fail "truncated URL should suppress the notification"
 done
 
-# Newer Claude Code (2.1.341) prints a short link: authorize?<one opaque code>
+# Claude Code 2.1.334 and later print a short link: authorize?<code>
 short='https://claude.ai/oauth/authorize?z-EXAMPLEcode0123456789abcdefghijklmnopqrstuv'
 cat > "$pane" << PANE
 Opening browser to sign in…
@@ -89,8 +89,15 @@ cat > "$pane" << PANE
 PANE
 [ "$(extract_url)" = "$short" ] || fail "wrapped short link rebuilt wrong: $(extract_url)"
 
-# Only its first row, cut off, or a code too short to be a whole one
-for partial in "${short:0:50}" "${short}…" "${short}..." 'https://claude.ai/oauth/authorize?z-EXAMPLEc'; do
+# Leftover parameters such as login_hint can follow the code
+hinted="${short}&login_hint=user%40example.com"
+printf '%s\nPaste code here if prompted >\n' "$hinted" > "$pane"
+[ "$(extract_url)" = "$hinted" ] || fail "short link with login_hint not found: $(extract_url)"
+
+# Only its first row, cut off, a code too short to be a whole one (43: cut
+# inside the challenge), or a trailing parameter cut off
+for partial in "${short:0:50}" "${short}…" "${short}..." 'https://claude.ai/oauth/authorize?z-EXAMPLEc' \
+        "${short:0:77}" "${short}&login_hint=" "${short}&login_hint" "${short}&"; do
     printf '%s\n\nPaste code here if prompted >\n' "$partial" > "$pane"
     [ -z "$(extract_url)" ] || fail "partial short link should not be posted: $partial"
 done
