@@ -241,6 +241,38 @@ program in the terminal cannot exfiltrate your clipboard.
 - Installed on the first start without network access; add-on updates bring newer plugin versions
 - Turning the option off disables the plugin. You can also disable it inside Claude with `/plugin`; the add-on keeps that choice across updates
 
+### Add-on MCP Bridge
+- **Default**: `mcp_bridge_addons: []`, `mcp_bridge_token: ""` (off)
+- Lets Claude use the MCP servers of other add-ons, such as the ESPHome Device Builder. Those servers are only reachable through Home Assistant's ingress, which other add-ons can't open on their own, so the add-on runs a small bridge on `127.0.0.1:7682` inside its own container and registers each bridged add-on with Claude as `addon-<name>` (for example `addon-esphome`)
+- **Finding them**: each start, the add-on's **Log** tab lists the installed add-ons that offer an MCP server, with their slugs:
+  ```
+  MCP-capable add-on: 5c53de3b_esphome (ESPHome Device Builder)
+  ```
+- **Setting it up**:
+  1. In Home Assistant, create a user for the bridge (optional, but it makes the token easy to recognise and revoke). It must be an administrator, because only administrators can open ingress sessions; **Can only log in from the local network** is fine
+  2. Logged in as that user, create a token under **Profile → Security → Long-lived access tokens**
+  3. In this add-on's Configuration, add each add-on's slug to **Add-on MCP bridge add-ons** and paste the token into **Add-on MCP bridge token**, then restart the add-on
+  4. In Claude, `/mcp` lists `addon-esphome` as connected, with its tools. Claude shows "not signed in" and an **Authenticate** option for it: ignore them, the bridge signs in to Home Assistant for Claude
+- An add-on is only bridged if it announces an MCP server. The bridge tries `/api/mcp`, then `/mcp`; write `slug:/path` for one served somewhere else
+- Removing an add-on from the list, or emptying the token, removes its entry from Claude at the next start. MCP servers you added to Claude yourself are never touched
+- **Keep the prompts for tools that change things.** The Device Builder's tools can edit device configurations, set secrets and flash devices (`install`). In auto mode Claude approves low-risk calls such as `list_devices` by itself. To have it always ask before a change, add `ask` rules, with `/permissions` → **Ask** (choose **User settings**) or in `~/.claude/settings.json`. User settings apply whichever folder Claude starts in, unlike a project's `.claude/settings.local.json`, and an `ask` rule wins over any `allow` rule:
+  ```json
+  "permissions": {
+    "ask": [
+      "mcp__addon-esphome__install",
+      "mcp__addon-esphome__update_config",
+      "mcp__addon-esphome__add_component",
+      "mcp__addon-esphome__create_device",
+      "mcp__addon-esphome__set_secret",
+      "mcp__addon-esphome__upsert_automation",
+      "mcp__addon-esphome__delete_automation"
+    ]
+  }
+  ```
+  (`list_secret_names` shows only the names of your ESPHome secrets, never their values)
+  `~/.claude` is `/data/home/.claude`, inside this add-on's private storage, so file editors in other add-ons (such as Studio Code Server) can't see it; the `.claude/settings.json` they show is `/config/.claude/settings.json`, the settings for the `/config` folder only
+- See [Security](#security) for what the token can do
+
 ### Init Commands
 - **Default**: `init_commands: []`
 - Shell commands run once on every start, as root, after persistent packages are installed and before the terminal starts. Each runs in `/config`, and its output appears in the add-on log
@@ -665,6 +697,13 @@ no Home Assistant account involved at all. Leave them unset unless the port is
 firewalled off and you accept that. While a port is unpublished, the add-on
 also refuses connections to it from other add-ons on Home Assistant's internal
 network.
+
+**The add-on MCP bridge token is an administrator's token.** Home Assistant
+can't limit a long-lived access token to ingress, so the token can do anything
+its user can do, in every add-on with ingress and in Home Assistant itself, not
+just reach the bridged MCP servers. It is stored in the add-on configuration and
+in backups. Give it a user of its own so you can revoke it by deleting that
+user, and leave the option empty if you don't use the bridge.
 
 ## Community Guides
 
