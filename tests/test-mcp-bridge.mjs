@@ -2,13 +2,17 @@
 // Home Assistant.
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import https from 'node:https';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const bridgePath = fileURLToPath(new URL('../claude-terminal/image-service/mcp-bridge.mjs', import.meta.url));
-const { parseEntry, serverName, createBridge } = await import(bridgePath);
+const { parseEntry, serverName, createBridge, supervisorOverWebSocket } = await import(bridgePath);
 
 // parseEntry and serverName
 assert.deepEqual(parseEntry('5c53de3b_esphome'), { slug: '5c53de3b_esphome', path: null });
@@ -18,6 +22,9 @@ assert.equal(parseEntry('null'), null);
 assert.throws(() => parseEntry('../etc'));
 assert.throws(() => parseEntry('foo:mcp'));
 assert.throws(() => parseEntry('foo:/a b'));
+assert.throws(() => parseEntry('foo:/../other/mcp'));
+assert.throws(() => parseEntry('foo:/mcp/..'));
+assert.deepEqual(parseEntry('foo:/.hidden/mcp'), { slug: 'foo', path: '/.hidden/mcp' });
 assert.equal(serverName('5c53de3b_esphome'), 'addon-esphome');
 assert.equal(serverName('local_foo'), 'addon-foo');
 assert.equal(serverName('a0d7b954_vscode'), 'addon-vscode');
@@ -44,6 +51,16 @@ const ha = http.createServer(async (req, res) => {
         const path = req.url.slice(ENTRY.length).split('?')[0];
         if (path !== state.mcpPath) return res.writeHead(404).end();
         if (req.method === 'GET') {
+            if (state.stream === 'quiet') {
+                state.quiet = res;
+                return res.writeHead(200, { 'content-type': 'text/event-stream' }).flushHeaders();
+            }
+            if (state.stream === 'cut') {
+                res.writeHead(200, { 'content-type': 'text/event-stream' });
+                res.write('data: one\n\n');
+                setTimeout(() => res.socket.destroy(), 50);
+                return;
+            }
             res.writeHead(200, { 'content-type': 'text/event-stream', 'set-cookie': 'x=y' });
             res.write('data: one\n\n');
             setTimeout(() => res.end('data: two\n\n'), 50);
@@ -130,6 +147,29 @@ r = await call('/mcp/other_addon', rpc(4));
 assert.equal(r.status, 404);
 assert.equal(state.seen.length, before);
 
+// A path can't climb out into the ingress of an add-on that isn't listed. Sent
+// with http.request, because fetch resolves ".." itself.
+for (const path of ['/mcp/5c53de3b_esphome/../../../def456/x', '/mcp/5c53de3b_esphome/%2e%2e/%2e%2e/%2e%2e/def456/x']) {
+    const req = http.request(bridgeUrl, { path }).end();
+    const [reply] = await once(req, 'response');
+    reply.resume();
+    assert.equal(reply.statusCode, 404);
+}
+assert.equal(state.seen.length, before);
+
+// A stream that has sent nothing yet still delivers its headers.
+state.stream = 'quiet';
+const quiet = await fetch(`${bridgeUrl}/mcp/5c53de3b_esphome`, { signal: AbortSignal.timeout(5000) });
+assert.equal(quiet.status, 200);
+state.quiet.end();
+await quiet.text();
+
+// A stream cut by the add-on ends for the caller too, instead of hanging.
+state.stream = 'cut';
+const cut = await fetch(`${bridgeUrl}/mcp/5c53de3b_esphome`, { signal: AbortSignal.timeout(5000) });
+await assert.rejects(cut.text(), (err) => err.name !== 'TimeoutError');
+state.stream = null;
+
 // Sign-in requests get an explanation.
 for (const path of ['/register', '/.well-known/oauth-authorization-server', '/authorize?x=1']) {
     r = await call(path, { method: path === '/register' ? 'POST' : 'GET' });
@@ -175,6 +215,25 @@ const plan = JSON.parse(stdout);
 assert.deepEqual(plan.found.map((a) => a.slug), ['5c53de3b_esphome']);
 assert.deepEqual(plan.bridged.map((b) => [b.slug, b.server, b.path]), [['5c53de3b_esphome', 'addon-esphome', null]]);
 assert.deepEqual(plan.skipped.map((s) => s.entry), ['not an add-on slug: bad slug', 'core_ssh']);
+
+// With SSL on in Home Assistant, its certificate doesn't match the internal
+// host name. The WebSocket call must get past that and reach the server.
+const tlsDir = mkdtempSync(join(tmpdir(), 'mcp-bridge-'));
+const hasOpenssl = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=ha.example.com',
+    '-keyout', join(tlsDir, 'key.pem'), '-out', join(tlsDir, 'cert.pem')]).status === 0;
+if (hasOpenssl) {
+    const secure = https.createServer({ key: readFileSync(join(tlsDir, 'key.pem')), cert: readFileSync(join(tlsDir, 'cert.pem')) });
+    let upgraded = false;
+    secure.on('upgrade', (_req, socket) => { upgraded = true; socket.destroy(); });
+    secure.listen(0, '127.0.0.1');
+    await once(secure, 'listening');
+    await assert.rejects(supervisorOverWebSocket(`https://127.0.0.1:${secure.address().port}`, LLAT)('/ingress/session'));
+    assert.ok(upgraded, 'WebSocket rejected the Home Assistant certificate');
+    secure.close();
+} else {
+    console.log('skip - no openssl for the HTTPS WebSocket check');
+}
+rmSync(tlsDir, { recursive: true, force: true });
 
 for (const s of [ha, server, second.server, bad.server, supervisor]) s.close();
 console.log('ok - mcp bridge');

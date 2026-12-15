@@ -20,6 +20,7 @@
 
 import http from 'node:http';
 import https from 'node:https';
+import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_PORT = 7682;
@@ -34,6 +35,8 @@ const HOP_BY_HOP = new Set([
 
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/;
 const PATH_RE = /^\/[A-Za-z0-9._~/-]*$/;
+// "." and ".." segments would be resolved by new URL(), out of the add-on's path.
+const DOT_SEGMENT_RE = /\/\.\.?(\/|$)/;
 
 // "slug" or "slug:/path" → { slug, path } (path null when not given).
 export function parseEntry(entry) {
@@ -43,7 +46,7 @@ export function parseEntry(entry) {
     const slug = colon === -1 ? text : text.slice(0, colon);
     const path = colon === -1 ? null : text.slice(colon + 1);
     if (!SLUG_RE.test(slug)) throw new Error(`not an add-on slug: ${text}`);
-    if (path !== null && !PATH_RE.test(path)) throw new Error(`not a path: ${text}`);
+    if (path !== null && (!PATH_RE.test(path) || DOT_SEGMENT_RE.test(path))) throw new Error(`not a path: ${text}`);
     return { slug, path };
 }
 
@@ -146,6 +149,10 @@ async function haBase() {
 // connection per call; the bridge makes at most one a minute.
 export function supervisorOverWebSocket(base, token, { timeout = 10_000 } = {}) {
     const url = `${base.replace(/^http/, 'ws')}/api/websocket`;
+    // Same as rejectUnauthorized: false above: the certificate is for Home
+    // Assistant's public name. Node's WebSocket takes no TLS options, so this
+    // is set for the process, which only ever talks to HA and the Supervisor.
+    if (base.startsWith('https:')) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
     return (endpoint, data) => new Promise((resolve, reject) => {
         const ws = new WebSocket(url);
         const timer = setTimeout(() => finish(new Error('Home Assistant WebSocket timed out')), timeout);
@@ -258,13 +265,15 @@ export function createBridge({ base, token, addons, log = console.log, call }) {
                 .end('No sign-in needed: the add-on bridge signs in to Home Assistant for Claude\n');
             return;
         }
-        const match = /^\/mcp\/([^/?]+)(\/[^?]*)?(\?.*)?$/.exec(req.url || '');
+        // Only the MCP endpoint itself. A longer path could climb out with ".."
+        // into the ingress of an add-on that isn't listed.
+        const match = /^\/mcp\/([^/?]+)\/?(\?.*)?$/.exec(req.url || '');
         const addon = match && bySlug.get(match[1]);
         if (!addon) {
             res.writeHead(404, { 'content-type': 'text/plain' }).end('unknown add-on\n');
             return;
         }
-        const rest = (match[2] || '') + (match[3] || '');
+        const rest = match[2] || '';
         try {
             const body = await readBody(req);
             const paths = addon.path ? [addon.path] : DEFAULT_PATHS;
@@ -320,8 +329,11 @@ export function createBridge({ base, token, addons, log = console.log, call }) {
                 if (!HOP_BY_HOP.has(k) && k !== 'set-cookie') headers[k] = v;
             }
             res.writeHead(upstream.statusCode, headers);
-            upstream.pipe(res);
-            res.on('close', () => upstream.destroy());
+            // A quiet event stream may send nothing for a long time.
+            res.flushHeaders();
+            // Closes either side when the other goes away, so a stream cut by
+            // an add-on restart ends for Claude too instead of hanging.
+            pipeline(upstream, res, () => {});
         } catch (err) {
             log(`${addon.slug}: ${err.message}`);
             if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });

@@ -87,6 +87,13 @@ run_setup
 # 3. A server that only looks like ours (other address) is never removed.
 jq '.mcpServers["addon-custom"] = {type: "http", url: "http://127.0.0.1:9999/mcp"}' "$config" > "$config.new" && mv "$config.new" "$config"
 
+# 3b. A user's own server with the name we would use is kept as it is.
+cp -p "$config" "$config.bak"
+jq '.mcpServers["addon-esphome"] = {type: "http", url: "https://esphome.example/mcp"}' "$config" > "$config.new" && mv "$config.new" "$config"
+run_setup
+[ "$(jq -r '.mcpServers["addon-esphome"].url' "$config")" = "https://esphome.example/mcp" ] || fail "user server with our name overwritten"
+mv "$config.bak" "$config"
+
 # 4. Options cleared: only our entry is removed, and the proxy doesn't start.
 config_token=''
 config_addons='[]'

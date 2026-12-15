@@ -714,7 +714,8 @@ trust_upload_dir() {
 # mcp_bridge_addons are bridged, and only with mcp_bridge_token set: each is
 # registered in ~/.claude.json as an http MCP server named addon-<name> on
 # 127.0.0.1:7682. Our entries are recognised by that address, so servers
-# added by hand are never touched, and ours are removed when no longer listed.
+# added by hand are never touched (one with the same name wins over ours), and
+# ours are removed when no longer listed.
 MCP_BRIDGE_URL_PREFIX="http://127.0.0.1:7682/mcp/"
 setup_mcp_bridge() {
     local bridge="${MCP_BRIDGE_SCRIPT:-/opt/image-service/mcp-bridge.mjs}"
@@ -756,7 +757,7 @@ setup_mcp_bridge() {
     if [ -s "$config_file" ]; then
         if ! updated=$(jq -s --arg p "$MCP_BRIDGE_URL_PREFIX" --argjson s "$servers" '
             if length != 1 or (.[0] | type) != "object" then error("expected one config object") else .[0] end
-            | .mcpServers = (((.mcpServers // {}) | with_entries(select((.value.url // "") | startswith($p) | not))) + $s)
+            | .mcpServers = ($s + ((.mcpServers // {}) | with_entries(select((.value.url // "") | startswith($p) | not))))
             | if .mcpServers == {} then del(.mcpServers) else . end' "$config_file" 2>/dev/null); then
             bashio::log.warning "Not registering add-on MCP servers: ${config_file} could not be read as a JSON object"
             return 0
