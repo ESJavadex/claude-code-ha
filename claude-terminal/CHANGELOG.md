@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.5.16
+
+### ✨ New Feature - Use Other Add-ons' MCP Servers
+- **Add-on MCP bridge**: Claude can now use the MCP servers of other add-ons, such as the ESPHome Device Builder's. Those servers are only reachable through Home Assistant ingress, which an add-on can't open with its own Supervisor token, so a small bridge on `127.0.0.1:7682` opens an ingress session with a long-lived access token and forwards Claude's requests, streamed replies included
+  - Off by default. New options `mcp_bridge_addons` (slugs to bridge, optionally `slug:/path`) and `mcp_bridge_token` (a token from an admin user, ideally one made for it)
+  - Each start, the log lists the installed add-ons that announce an MCP server. Only those also listed in `mcp_bridge_addons` are bridged, registered with Claude as `addon-<name>` (for example `addon-esphome`). Entries the add-on made are removed when no longer listed; MCP servers added by hand are never touched, even one with the same name
+  - Only each listed add-on's MCP endpoint is forwarded, so the bridge can't be used to reach other add-ons' ingress
+  - Works with SSL turned on in Home Assistant, and a stream cut by an add-on restart ends for Claude instead of hanging
+  - The ingress session comes from Home Assistant's WebSocket API, as the HA frontend gets it, is checked at most once a minute and replaced when refused. A refusal reaches Claude as a bridge error, never a 401, so Claude doesn't start a sign-in of its own; its **Authenticate** option says no sign-in is needed
+  - Failed requests are logged with the reply and the MCP method only, never the request's contents, which can hold secrets such as Wi-Fi passwords
+- **Docs**: setting it up, the token's reach (anything its user can do, and stored in backups), and `ask` rules so Claude always asks before the Device Builder's tools that change configurations or flash devices
+- **Tests**: `tests/test-mcp-bridge.mjs` checks the bridge against a stand-in Home Assistant and Supervisor; `tests/test-mcp-bridge-setup.sh` checks the start-up step: entries added and removed, user servers and an unreadable `~/.claude.json` left alone, no rewrite when nothing changed, no proxy and no log of the token
+
 ## 2.5.15
 
 ### 🐛 Bug Fix - Login Notification With Newer Claude Code

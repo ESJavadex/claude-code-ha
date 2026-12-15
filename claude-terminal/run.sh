@@ -709,6 +709,80 @@ trust_upload_dir() {
     fi
 }
 
+# Bridge to other add-ons' MCP servers (image-service/mcp-bridge.mjs). Every
+# start logs the add-ons that announce one. Only those listed in
+# mcp_bridge_addons are bridged, and only with mcp_bridge_token set: each is
+# registered in ~/.claude.json as an http MCP server named addon-<name> on
+# 127.0.0.1:7682. Our entries are recognised by that address, so servers
+# added by hand are never touched (one with the same name wins over ours), and
+# ours are removed when no longer listed.
+MCP_BRIDGE_URL_PREFIX="http://127.0.0.1:7682/mcp/"
+setup_mcp_bridge() {
+    local bridge="${MCP_BRIDGE_SCRIPT:-/opt/image-service/mcp-bridge.mjs}"
+    local config_file="$HOME/.claude.json"
+    local token addons plan servers updated target tmp
+
+    [ -f "$bridge" ] || return 0
+    token=$(bashio::config 'mcp_bridge_token' '') || token=''
+    [ "$token" != 'null' ] || token=''
+    addons=$(normalize_config_list "$(bashio::config 'mcp_bridge_addons' '')" | jq -R . | jq -sc .) || addons='[]'
+
+    if ! plan=$(MCP_BRIDGE_ADDONS="$addons" node "$bridge" discover 2>&1); then
+        bashio::log.warning "Could not look for add-on MCP servers: ${plan}"
+        return 0
+    fi
+
+    local line
+    while IFS= read -r line; do
+        [ -n "$line" ] && bashio::log.info "$line"
+    done < <(printf '%s' "$plan" | jq -r --argjson on "$([ -n "$token" ] && echo true || echo false)" '
+        .bridged as $b
+        | (.found[] | .slug as $s
+            | ([$b[] | select(.slug == $s) | .server] | first) as $server
+            | "MCP-capable add-on: \($s) (\(.name))"
+              + (if $server and $on then " — bridged as \($server)" else "" end)),
+          (.skipped[] | "Add-on MCP bridge add-ons: \(.entry): \(.reason)")')
+
+    if [ -z "$token" ]; then
+        servers='{}'
+        if [ "$(printf '%s' "$plan" | jq '.bridged | length')" -gt 0 ]; then
+            bashio::log.info "Not bridging add-on MCP servers: the Add-on MCP bridge token is empty"
+        fi
+    else
+        servers=$(printf '%s' "$plan" | jq -c --arg p "$MCP_BRIDGE_URL_PREFIX" '
+            [.bridged[] | {key: .server, value: {type: "http", url: ($p + .slug)}}] | from_entries')
+    fi
+
+    # Update our entries in ~/.claude.json, the same safe way as trust_upload_dir.
+    if [ -s "$config_file" ]; then
+        if ! updated=$(jq -s --arg p "$MCP_BRIDGE_URL_PREFIX" --argjson s "$servers" '
+            if length != 1 or (.[0] | type) != "object" then error("expected one config object") else .[0] end
+            | .mcpServers = ($s + ((.mcpServers // {}) | with_entries(select((.value.url // "") | startswith($p) | not))))
+            | if .mcpServers == {} then del(.mcpServers) else . end' "$config_file" 2>/dev/null); then
+            bashio::log.warning "Not registering add-on MCP servers: ${config_file} could not be read as a JSON object"
+            return 0
+        fi
+        if [ "$(printf '%s' "$updated" | jq -c -S .)" != "$(jq -c -S . "$config_file")" ]; then
+            target=$(readlink -f "$config_file" 2>/dev/null) || target="$config_file"
+            if tmp=$(mktemp "${target}.XXXXXX" 2>/dev/null) && cp -p "$target" "$tmp" &&
+                printf '%s\n' "$updated" > "$tmp" && mv -f "$tmp" "$target"; then
+                bashio::log.info "Updated the add-on MCP servers in ${config_file}"
+            else
+                rm -f "${tmp:-}"
+                bashio::log.warning "Could not update the add-on MCP servers in ${config_file}"
+            fi
+        fi
+    elif [ "$servers" != '{}' ]; then
+        jq -n --argjson s "$servers" '{mcpServers: $s}' > "$config_file" && chmod 600 "$config_file"
+    fi
+
+    [ -n "$token" ] && [ "$servers" != '{}' ] || return 0
+    bashio::log.info "Starting the add-on MCP bridge"
+    MCP_BRIDGE_TOKEN="$token" MCP_BRIDGE_ADDONS="$addons" node "$bridge" serve 2>&1 | while IFS= read -r line; do
+        bashio::log.info "[MCP bridge] $line"
+    done &
+}
+
 # Home Assistant status line (scripts/ha-statusline.sh). The add-on's
 # statusline option is a list of pieces in display order: a piece name
 # (ha-statusline --segments), --- for a new line, or an entity as sensor.x or
@@ -1222,6 +1296,7 @@ main() {
     setup_session_picker
     setup_statusline
     trust_upload_dir
+    setup_mcp_bridge
     setup_persistent_packages
     check_persisted_alpine_release
     run_init_commands

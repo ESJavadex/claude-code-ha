@@ -99,6 +99,21 @@ configuration:
       current Home Assistant syntax and checks every YAML file it edits. Adds
       /ha-check, /ha-upgrade and /ha-find-duplicates. Turn off to remove it
       from Claude; /plugin can also disable it.
+  mcp_bridge_addons:
+    name: Add-on MCP bridge add-ons
+    description: >-
+      Add-ons whose MCP server Claude should use, by slug, such as
+      5c53de3b_esphome for ESPHome. To find them, look in this add-on's Log
+      tab: each start lists the add-ons that offer an MCP server. Add :/path
+      after a slug if its MCP server isn't at /api/mcp or /mcp. Empty bridges
+      nothing. Needs the token below.
+  mcp_bridge_token:
+    name: Add-on MCP bridge token
+    description: >-
+      A long-lived access token from a Home Assistant admin user (ideally one
+      made just for this), used to reach the add-ons above through ingress.
+      It can do anything that user can do, and is stored in the add-on
+      configuration and in backups. Empty turns the bridge off.
 network:
   7680/tcp: >-
     Direct web UI access (with image paste). Not needed for ingress, and NOT
