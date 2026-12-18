@@ -95,13 +95,14 @@ process_table() {
 # command's `bash -c` is bash, so look for Claude (named claude, or its
 # version) or this picker among the window's processes. A Claude is named by
 # its conversation: the terminal title it sets, "✳ <topic>", until then
-# "Claude Code". A name set with Ctrl-b , (no longer the pane's command) is
-# kept.
+# "✳ Claude Code", or with no mark tmux's default, the host name. A name set
+# with Ctrl-b , is kept: that turns the window's automatic-rename off, unlike
+# tmux's own names, such as [tmux] while the window is scrolled back.
 other_windows() {
     [ -n "${TMUX:-}" ] || return 0
     local own
     own=$("$PICKER_TMUX" display-message -p -t "${TMUX_PANE:-}" '#{window_id}' 2>/dev/null) || own=''
-    "$PICKER_TMUX" list-windows -F $'#{window_id}\t#{window_index}\t#{window_name}\t#{pane_current_command}\t#{pane_pid}\t#{pane_title}' 2>/dev/null |
+    "$PICKER_TMUX" list-windows -F $'#{window_id}\t#{window_index}\t#{window_name}\t#{pane_current_command}\t#{pane_pid}\t#{automatic-rename}\t#{pane_title}' 2>/dev/null |
         awk -F'\t' -v own="$own" '
             NR == FNR { split($0, p, " "); parent[p[1]] = p[2]; name[p[1]] = p[3]; next }
             function kind(root,   pid, q, d, n, found) {
@@ -123,14 +124,15 @@ other_windows() {
             $1 == own { next }
             {
                 k = kind($5)
-                label = ($3 == $4 && k != "") ? k : $3
-                if ($3 == $4 && k == "claude") {
+                named = ($6 == "0" && $3 != "" && $3 != $4)
+                label = named ? $3 : (k != "" ? k : $4)
+                if (!named && k == "claude") {
                     # The title is the rest of the line, tabs and all
                     title = $0
-                    for (i = 1; i <= 5; i++) sub(/^[^\t]*\t/, "", title)
+                    for (i = 1; i <= 6; i++) sub(/^[^\t]*\t/, "", title)
                     gsub(/\t/, " ", title)
-                    sub(/^[^A-Za-z0-9]+/, "", title)
-                    if (title != "" && title != "Claude Code") label = substr(title, 1, 80)
+                    marked = sub(/^[^ A-Za-z0-9]+ +/, "", title)
+                    if (marked && title != "" && title != "Claude Code") label = substr(title, 1, 80)
                 }
                 printf "%s\t%s\t%s\t%s\n", $1, $2, label, k
             }' <(process_table) -

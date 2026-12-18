@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.17
+
+### 🐛 Bug Fix - Wrong Window Names in the Window Bar and Session Picker
+- **A window no longer changes its name to `[tmux]` while it is scrolled back.** tmux renames a window while it is in copy mode, and the add-on took any name that differed from the running command for one set by hand. It now asks tmux whether the window was renamed by hand (`Ctrl-b ,` turns `automatic-rename` off)
+- **A Claude that is starting or waiting at login shows as `claude`**, not the container's host name. That is tmux's default title until Claude sets its own; only a title with Claude's status mark (`✳`) in front now counts as a conversation name
+- The session picker no longer drops an accented first letter from a conversation's name (`Überprüfe…` showed as `berprüfe…`)
+- Both window name fixes follow owine/claude-terminal-home-assistant#661 and #663. New cases in `tests/test-windows-api.mjs` and `tests/test-session-picker.sh`
+
 ## 2.5.16
 
 ### ✨ New Feature - Use Other Add-ons' MCP Servers
