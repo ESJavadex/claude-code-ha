@@ -82,13 +82,13 @@ function fakeTmux(windows, screens = {}, { delayMs = 0 } = {}) {
 }
 
 const NOW = 1_800_000_000;
-// id, index, name, active, activity, pane pid, command. tmux names every
+// id, index, name, active, activity, automatic-rename, pane pid, command, title. tmux names every
 // window bash (the launch command's process group leader); 3 was renamed.
 const threeWindows = () => [
-    ['@1', '1', 'bash', '0', String(NOW - 60), '100', 'bash', '✳ Claude Code'],
-    ['@4', '2', 'bash', '1', String(NOW - 1), '200', 'bash', '⠐ Terminal update test'],
-    ['@7', '3', 'build', '0', String(NOW), '300', 'bash', 'homeassistant'],
-    ['@9', '4', 'bash', '0', String(NOW), '400', 'bash', 'homeassistant']
+    ['@1', '1', 'bash', '0', String(NOW - 60), '1', '100', 'bash', '✳ Claude Code'],
+    ['@4', '2', 'bash', '1', String(NOW - 1), '1', '200', 'bash', '⠐ Terminal update test'],
+    ['@7', '3', 'build', '0', String(NOW), '0', '300', 'bash', 'homeassistant'],
+    ['@9', '4', 'bash', '0', String(NOW), '1', '400', 'bash', 'homeassistant']
 ];
 const proc = fakeProc(3_000_000, [
     [100, 1, 1000], [101, 100, 512000, 'claude'],   // window 1: Claude
@@ -99,7 +99,7 @@ const proc = fakeProc(3_000_000, [
 ]);
 
 await test('labels: Claude or the picker found by process; a renamed window keeps its name', () => {
-    const w = (name) => ({ name, command: 'bash' });
+    const w = (name) => ({ name, command: 'bash', named: name !== 'bash' });
     assert.equal(windowLabel(w('bash'), { claude: true, picker: true }), 'claude');
     assert.equal(windowLabel(w('bash'), { claude: false, picker: true }), 'picker');
     assert.equal(windowLabel(w('bash'), { claude: false, picker: false }), 'bash');
@@ -111,6 +111,8 @@ await test('conversation name: the title after its ✳ or spinner; none for the 
     assert.equal(conversationName('⠂ Fix the\tlights'), 'Fix the\tlights');
     assert.equal(conversationName('✳ Claude Code'), null);
     assert.equal(conversationName(''), null);
+    assert.equal(conversationName('✳ Überprüfe das Licht'), 'Überprüfe das Licht');
+    assert.equal(conversationName('a1b2c3-claude-terminal'), null, 'no mark: tmux\'s default title, the host name');
     assert.equal(conversationName('✳ ' + 'x'.repeat(200)).length, 80);
     const w = { name: 'bash', command: 'bash', title: '✳ Terminal update test' };
     assert.equal(windowLabel(w, { claude: true }), 'Terminal update test');
@@ -124,6 +126,15 @@ await test('parse: ids, numbers, active, activity and pane pid', () => {
         ['@1', 1, 'bash', false, 100], ['@4', 2, 'bash', true, 200],
         ['@7', 3, 'build', false, 300], ['@9', 4, 'bash', false, 400]
     ]);
+});
+
+await test('a hand-set name is told by automatic-rename, not by differing from the command', () => {
+    const label = (name, autoRename, title = '✳ Fix the lights') => windowLabel(
+        parseWindows(['@1', '1', name, '0', '0', autoRename, '100', 'bash', title].join('\t'))[0], { claude: true });
+    assert.equal(label('[tmux]', '1'), 'Fix the lights', 'scrolled back: tmux\'s own name');
+    assert.equal(label('[tmux]', '1', 'a1b2c3-claude-terminal'), 'claude', 'no title set yet');
+    assert.equal(label('build', '0'), 'build');
+    assert.equal(label('bash', '0'), 'Fix the lights', 'automatic-rename off for every window');
 });
 
 await test('process trees: memory of the whole tree, and Claude by name or version', () => {
@@ -155,7 +166,7 @@ await test('busy Claude: "esc to interrupt" or a background shell below the inpu
 await test('GET lists windows with memory, without pids or commands', async () => {
     const { app, call } = fakeApp();
     const windows = threeWindows();
-    windows[2][6] = 'make';                     // window 3: a shell running make
+    windows[2][7] = 'make';                     // window 3: a shell running make
     register(app, {
         tmux: fakeTmux(windows, {
             '@1': `${'─'.repeat(40)}\n❯\n${'─'.repeat(40)}\n  auto mode on`,
