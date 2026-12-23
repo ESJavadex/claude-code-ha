@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.17
+
+### 🐛 Bug Fix - Auth Helper's Code Options Removed
+- **The auth helper no longer offers to type the login code in or read it from `/config/auth-code.txt`.** Both passed the code to a new Claude, which can never log in with it: a login code only works in the Claude that showed its link. The new Claude took the code as the first message of a conversation instead, and kept it in that conversation's history. The manual option also saved it in `/tmp/claude-auth-code`, which the helper now removes. Found and tested by owine (owine/claude-terminal-home-assistant#707)
+- The helper now gives tips for getting the code in (the panel's 📋 button, Ctrl+Shift+V, the "Claude Code login" notification), then starts the standard login. Its menu is **1) Start the login** and **2) Exit**
+- An old `/config/auth-code.txt` is named with the command to delete it, never read or deleted
+- New `tests/test-auth-helper.sh`
+
 ## 2.5.16
 
 ### ✨ New Feature - Use Other Add-ons' MCP Servers
