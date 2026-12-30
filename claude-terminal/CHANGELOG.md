@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.17
+
+### 🐛 Bug Fix - Voice Input Says When It Isn't Hearing Anything
+- **With the browser's own speech recognition (no `voice_stt_provider`), a second recording on an iPhone could sit on "Listening…" and never hear anything**, with no hint why. After 8 seconds without any text, or on **Stop Recording**, the dialog now says that nothing was heard and what to try. The silence itself is a fault in iOS 27, which the add-on can't fix. Waiting a minute or two, or setting `voice_stt_provider`, gets round it
+- **Stop Recording** waits at most 4 seconds for the browser to finish, then keeps the text so far and lets you try again. It used to wait for ever on "Transcribing…"
+- "Listening…" now appears only when the browser says it has started, and the dialog says so if it doesn't start
+- Other errors now include the browser's reason
+- **Docs**: the iOS 27 fault and the ways round it
+- **Tests**: `tests/test-voice-recognition.mjs` checks these against a stand-in browser recogniser
+
 ## 2.5.16
 
 ### ✨ New Feature - Use Other Add-ons' MCP Servers

@@ -349,6 +349,16 @@ With `voice_stt_provider` empty, browsers supporting the Web Speech API use
 their own speech service, which may be online. Firefox needs the HA option.
 An invalid or unavailable configured HA provider never silently falls back to
 the browser's speech service.
+
+**iPhone and iPad on iOS 27:** a fault in iOS can make the browser's speech
+recognition hear nothing after the first recording, in Safari, Chrome and the
+Companion app. Waiting a minute or two, or closing and reopening the app,
+usually gets it working again. WebKit
+[merged a fix](https://github.com/WebKit/WebKit/pull/84786) in December 2026,
+which needs an iOS update to reach your device. Setting `voice_stt_provider`
+avoids the fault, but the text then appears only after you press **Stop
+Recording**, not as you speak.
+
 If transcription fails, check the configured entity and language, that its
 engine supports 16 kHz mono PCM audio, and that Home Assistant is reachable.
 
