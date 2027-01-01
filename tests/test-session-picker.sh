@@ -77,7 +77,7 @@ cat > "$fake_tmux" <<'TMUX'
 #!/bin/bash
 case "$1" in
     display-message) echo '@1' ;;
-    list-windows) printf '@1\t1\tbash\tbash\t100\t✳ Claude Code\n@4\t2\tbash\tbash\t200\t✳ Claude Code\n@7\t3\tbash\tbash\t300\thomeassistant\n@9\t4\tbuild\tbash\t400\t✳ Build\n@11\t5\tbash\tbash\t500\t⠐ Fix the\tkitchen lights\n' ;;
+    list-windows) printf '@1\t1\tbash\tbash\t100\t1\t✳ Claude Code\n@4\t2\tbash\tbash\t200\t1\t✳ Claude Code\n@7\t3\tbash\tbash\t300\t1\thomeassistant\n@9\t4\tbuild\tbash\t400\t0\t✳ Build\n@11\t5\tbash\tbash\t500\t1\t⠐ Fix the\tkitchen lights\n' ;;
     select-window) echo "$*" >> "$TMUX_LOG" ;;
 esac
 TMUX
@@ -101,6 +101,21 @@ mkdir -p "$fake_proc/150/status"
 
 [ "$(other_windows | cut -f1,3,4 | tr '\t\n' ': ')" = "@4:claude:claude @7:bash: @9:build:claude @11:Fix the kitchen lights:claude " ] || \
     fail "other_windows: Claude found by process, a shell stays bash, a renamed window keeps its name, this window left out (got: $(other_windows | tr '\t\n' ': '))"
+
+# tmux's own names are not conversations: [tmux] while a window is scrolled
+# back (automatic-rename still on), the host name as title before Claude sets one
+label_tmux="$tmp_dir/tmux-labels"
+cat > "$label_tmux" <<'TMUX'
+#!/bin/bash
+case "$1" in
+    display-message) echo '@1' ;;
+    list-windows) printf '@4\t2\t[tmux]\tbash\t200\t1\t✳ Überprüfe das Licht\n@7\t3\t[tmux]\tbash\t300\t1\thomeassistant\n@11\t5\tbash\tbash\t500\t1\ta1b2c3-claude-terminal\n' ;;
+esac
+TMUX
+chmod +x "$label_tmux"
+labels=$(PICKER_TMUX="$label_tmux" other_windows | cut -f1,3,4 | tr '\t\n' ': ')
+[ "$labels" = "@4:Überprüfe das Licht:claude @7:bash: @11:claude:claude " ] || \
+    fail "other_windows: no [tmux] or host name as a label (got: $labels)"
 
 wide=$(render 80)
 grep -q '^  w) 🔀 Switch to another window$' <<<"$wide" || fail "wide menu: switch option"

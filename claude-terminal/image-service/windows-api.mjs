@@ -53,7 +53,7 @@ export function claudeBusy(screen) {
 // pane_title last: a program sets it, so it may hold anything but a newline
 // (tmux drops control characters), including tabs
 const FIELDS = ['window_id', 'window_index', 'window_name', 'window_active',
-    'window_activity', 'pane_pid', 'pane_current_command', 'pane_title'];
+    'window_activity', 'automatic-rename', 'pane_pid', 'pane_current_command', 'pane_title'];
 const FORMAT = FIELDS.map((f) => `#{${f}}`).join('\t');
 const WINDOW_ID = /^@\d{1,6}$/;
 
@@ -74,10 +74,13 @@ export function isClaudeName(name) {
 /**
  * The conversation's name, from the terminal title Claude Code sets: "✳ "
  * (or a spinner) and the topic it gave the conversation, usually the name
- * /resume lists. Null until it has one: the title is then "Claude Code".
+ * /resume lists. Null until it has one: the title is then "Claude Code", or,
+ * before Claude sets any (starting, or waiting at login), tmux's default, the
+ * host name, which has no mark in front.
  */
 export function conversationName(title) {
-    const name = String(title || '').replace(/^[^\p{L}\p{N}]+/u, '').trim().slice(0, 80);
+    const match = /^[^\p{L}\p{N}\s]+\s+(.*)$/u.exec(String(title || ''));
+    const name = match ? match[1].trim().slice(0, 80) : '';
     return name && name !== 'Claude Code' ? name : null;
 }
 
@@ -87,10 +90,11 @@ export function conversationName(title) {
  * so every window would say bash. So look at what runs in the window: Claude
  * (by its conversation's name when it has one), or the session picker (its
  * script name, cut to 15 letters by the kernel). A name set with Ctrl-b ,
- * (no longer the pane's command) is kept as it is.
+ * is kept as it is: that turns the window's automatic-rename off, unlike
+ * tmux's own names, such as [tmux] while the window is scrolled back.
  */
 export function windowLabel(window, tree) {
-    if (window.name && window.name !== window.command) return window.name;
+    if (window.named) return window.name;
     if (tree.claude) return conversationName(window.title) || 'claude';
     if (tree.picker) return 'picker';
     return window.command || window.name || '';
@@ -98,13 +102,16 @@ export function windowLabel(window, tree) {
 
 export function parseWindows(stdout) {
     return stdout.split('\n').filter(Boolean).map((line) => {
-        const [id, index, name, active, activity, pid, command, ...title] = line.split('\t');
+        const [id, index, name, active, activity, autoRename, pid, command, ...title] = line.split('\t');
         return {
             id,
             index: Number(index),
             name: name || '',
             active: active === '1',
             activity: Number(activity),
+            // Off but still the command's name: automatic-rename turned off
+            // for every window, not a name someone chose
+            named: autoRename === '0' && Boolean(name) && name !== command,
             pid: Number(pid),
             command: command || '',
             title: title.join(' ')
