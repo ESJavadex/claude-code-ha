@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.5.17
+
+### 🐛 Bug Fix - Wrong Window Names in the Window Bar and Session Picker
+- **A window no longer changes its name to `[tmux]` while it is scrolled back.** tmux renames a window while it is in copy mode, and the add-on took any name that differed from the running command for one set by hand. It now asks tmux whether the window was renamed by hand (`Ctrl-b ,` turns `automatic-rename` off)
+- **A Claude that is starting or waiting at login shows as `claude`**, not the container's host name. That is tmux's default title until Claude sets its own; only a title with Claude's status mark (`✳`) in front now counts as a conversation name
+- The session picker no longer drops an accented first letter from a conversation's name (`Überprüfe…` showed as `berprüfe…`)
+- Both window name fixes follow owine/claude-terminal-home-assistant#661 and #663. New cases in `tests/test-windows-api.mjs` and `tests/test-session-picker.sh`
+
+### 🐛 Bug Fix - Auth Helper's Code Options Removed
+- **The auth helper no longer offers to type the login code in or read it from `/config/auth-code.txt`.** Both passed the code to a new Claude, which can never log in with it: a login code only works in the Claude that showed its link. The new Claude took the code as the first message of a conversation instead, and kept it in that conversation's history. The manual option also saved it in `/tmp/claude-auth-code`, which the helper now removes. Found and tested by owine (owine/claude-terminal-home-assistant#707)
+- The helper now gives tips for getting the code in (the panel's 📋 button, Ctrl+Shift+V, the "Claude Code login" notification), then starts the standard login. Its menu is **1) Start the login** and **2) Exit**
+- An old `/config/auth-code.txt` is named with the command to delete it, never read or deleted
+- New `tests/test-auth-helper.sh`
+
+### 🐛 Bug Fix - Voice Input Says When It Isn't Hearing Anything
+- **With the browser's own speech recognition (no `voice_stt_provider`), a second recording on an iPhone could sit on "Listening…" and never hear anything**, with no hint why. After 8 seconds without any text, or on **Stop Recording**, the dialog now says that nothing was heard and what to try. The silence itself is a fault in iOS 27, which the add-on can't fix. Waiting a minute or two, or setting `voice_stt_provider`, gets round it
+- **Stop Recording** waits at most 4 seconds for the browser to finish, then keeps the text so far and lets you try again. It used to wait for ever on "Transcribing…"
+- "Listening…" now appears only when the browser says it has started, and the dialog says so if it doesn't start
+- Other errors now include the browser's reason
+- **Docs**: the iOS 27 fault and the ways round it
+- **Tests**: `tests/test-voice-recognition.mjs` checks these against a stand-in browser recogniser
+
 ## 2.5.16
 
 ### ✨ New Feature - Use Other Add-ons' MCP Servers
