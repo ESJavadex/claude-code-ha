@@ -500,7 +500,7 @@ Choose your Claude session type:
 | 2 Continue most recent conversation | `claude -c`: reopens the latest conversation in the working directory with its full context |
 | 3 Resume from conversation list | `claude -r`: lists earlier conversations to pick from |
 | 4 Custom Claude command | Asks for your own arguments, e.g. `--model claude-sonnet-5-5` or `-p "summarise automations.yaml"` for a one-off answer. Empty input starts a new session. |
-| 5 Claude authentication helper | Other ways to log in when pasting the code into the terminal doesn't work: type the code in, or read it from `/config/auth-code.txt`, which the helper deletes after use. |
+| 5 Claude authentication helper | Tips for getting the login code into the terminal, then the standard login. The code only works in the Claude that showed the link, so it has to be pasted there. |
 | 6 GitHub CLI login | `gh auth login` by browser or personal access token, so Claude can use `gh` for issues and pull requests. The login is kept in `/data`. |
 | 7 Update Claude Code | Installs the latest Claude Code into `/data/npm` and shows whether an update is available (checked at most once an hour). Only shown with `use_persistent_claude: true`; without it, the options below move up one number. |
 | 8 Drop to bash shell | A plain shell in the working directory, for `ha`, `git`, `persist-install` and so on. `exit` returns to the menu. |
