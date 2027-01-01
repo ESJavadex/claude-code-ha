@@ -1,4 +1,5 @@
 import { recordAudio, terminalText } from './voice-audio.mjs';
+import { recognise } from './voice-recognition.mjs';
 
 const get = (id) => document.getElementById(`voice-${id}`);
 const modal = get('modal');
@@ -9,12 +10,16 @@ const copy = get('copy-btn');
 const send = get('send-btn');
 const language = get('language');
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const LISTENING = 'Listening… Press Stop Recording when finished.';
 let config = null;
 let active = null;
 let generation = 0;
 let state = 'idle';
 
 function message(text) { status.textContent = text; }
+function failure(error) {
+    return error.name === 'NotAllowedError' ? 'Microphone access denied. Allow it in your browser or Companion app settings.' : error.message;
+}
 function update() {
     record.disabled = !config || (config.configured && !config.enabled) || state === 'starting' || state === 'transcribing';
     record.textContent = state === 'recording' ? 'Stop Recording' : state === 'transcribing' ? 'Transcribing…' : 'Start Recording';
@@ -29,7 +34,6 @@ function cancel() {
     generation++;
     active?.controller.abort();
     active?.audio?.cancel();
-    active?.recognition?.abort();
     clearTimeout(active?.timer);
     active = null;
     state = 'idle';
@@ -102,40 +106,35 @@ record.addEventListener('click', async () => {
             session.audio = await recordAudio(() => { if (state === 'recording') void stop(); }, session.controller.signal);
             if (session.id !== generation) { session.audio.cancel(); return; }
         } else {
-            const recognition = session.recognition = new SpeechRecognition();
-            recognition.lang = language.value.trim();
-            recognition.continuous = true;
-            recognition.interimResults = true;
-            recognition.onresult = (event) => {
-                if (session.id !== generation) return;
-                // Read the entire result list: interim results can be revised.
-                transcript.textContent = Array.from(event.results).map((result) => result[0].transcript).join(' ');
-            };
-            recognition.onerror = (event) => {
-                if (session.id !== generation) return;
-                cancel();
-                message(event.error === 'not-allowed'
-                    ? 'Microphone access denied. Allow it in your browser or Companion app settings.'
-                    : 'Browser speech recognition failed. Try again, or configure voice_stt_provider to use Home Assistant.');
-            };
-            recognition.onend = () => {
-                if (session.id !== generation) return;
-                clearTimeout(session.timer);
-                state = 'idle';
-                active = null;
-                message('Recording stopped. Review the text before copying or inserting it.');
-                update();
-            };
-            recognition.start();
+            session.recognition = await recognise(SpeechRecognition, {
+                lang: language.value.trim(),
+                signal: session.controller.signal,
+                onText(text) {
+                    transcript.textContent = text;
+                    if (state === 'recording' && status.textContent !== LISTENING) message(LISTENING);
+                },
+                onWaiting() { message('Still waiting for speech recognition to start. Answer any permission prompt, or close and try again.'); },
+                onQuiet() { message('Nothing heard yet. If you are speaking, press Stop Recording, wait a minute or two and try again. Closing and reopening the app or browser can also help.'); },
+                onDone(error) {
+                    if (session.id !== generation) return;
+                    clearTimeout(session.timer);
+                    state = 'idle';
+                    active = null;
+                    message(error ? failure(error) : 'Recording stopped. Review the text before copying or inserting it.');
+                    update();
+                }
+            });
+            // Closed, or already over, by the time this runs
+            if (active !== session) return;
             session.timer = setTimeout(() => { if (state === 'recording') void stop(); }, 60000);
         }
         state = 'recording';
-        message('Listening… Press Stop Recording when finished.');
+        message(LISTENING);
         update();
     } catch (error) {
         if (session.id !== generation) return;
         cancel();
-        message(error.name === 'NotAllowedError' ? 'Microphone access denied. Allow it in your browser or Companion app settings.' : error.message);
+        message(failure(error));
     }
 });
 
